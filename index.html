@@ -482,6 +482,12 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
    <p class="note" style="margin-top:6px;font-size:12px">Keys are stored only in this browser and sent only to that provider.</p></div>
   <button class="btn alt sm" id="saveProf2" style="margin-top:14px">Save keys</button>
  </div>
+ <div class="card"><div class="card-t">About me</div>
+  <div class="card-s">Everything the AI knows about you. Sent with every coach, forensics, TDEE, review and training request. Edit it, clear it, or replace it entirely — it is data, not code.</div>
+  <textarea class="nlbox" id="p-about" style="min-height:150px;font-size:13.5px"></textarea>
+  <button class="btn alt sm" id="saveAbout" style="margin-top:10px">Save</button>
+  <p class="note" style="margin-top:10px;font-size:12px">Handing this app to someone else? Clear this box first.</p>
+ </div>
  <div class="card"><div class="card-t">Standing orders</div>
   <div class="card-s">Your rules, shown to the coach and on this screen. Edit them freely — nothing here is baked into the app.</div>
   <div id="ordersBox"></div>
@@ -853,7 +859,7 @@ const MILES=[[375,'First ten down','Proof the system runs'],[351,'Down 10%','Cli
 const PROGS={homeA:{n:'Home A',ex:[['Goblet squat','3 × 10–12'],['DB chest-supported row','3 × 10–12'],['DB floor press','3 × 10–12'],['DB Romanian deadlift','3 × 10–12'],['Band lat pulldown','3 × 12–15'],['DB lateral raise','3 × 12–15'],['Dead bug','3 × 8/side']]},homeB:{n:'Home B',ex:[['DB split squat','3 × 8–10/side'],['Single-arm DB row','3 × 10–12/side'],['Seated DB press','3 × 10–12'],['DB curl','3 × 12–15'],['Band pull-apart','3 × 15'],['Bird dog','3 × 8/side'],['Pallof press','2 × 10/side']]},gymA:{n:'Gym A',ex:[['Leg press','3 × 10–12'],['Chest-supported row','3 × 10–12'],['Machine chest press','3 × 10–12'],['Seated leg curl','3 × 12–15'],['Lat pulldown','3 × 10–12'],['Cable lateral raise','3 × 12–15'],['Dead bug','3 × 8/side']]},gymB:{n:'Gym B',ex:[['Hack / goblet squat','3 × 10–12'],['Seated cable row','3 × 10–12'],['Machine shoulder press','3 × 10–12'],['Leg extension','3 × 12–15'],['Cable lateral raise','3 × 12–15'],['Bird dog','3 × 8/side'],['Pallof press','2 × 10/side']]}};
 const UNIT={g:1,gr:1,gram:1,grams:1,kg:1000,kilo:1000,kilos:1000,oz:28.35,ounce:28.35,ounces:28.35,lb:453.59,lbs:453.59,pound:453.59,pounds:453.59,tbsp:14,tbs:14,tablespoon:14,tablespoons:14,tsp:5,teaspoon:5,teaspoons:5,cup:150,cups:150,ml:1,l:1000};
 const NW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,dozen:12};
-const DEF={start:385,goal:215,kcal:1900,protein:200,fat:70,steps:6000,mvdProtein:150,mvdWalk:15,startDate:new Date().toISOString().slice(0,10),usdaKey:'',aiKey:'',ymKey:'',theme:'ember',density:'comfortable',waterGoal:3.8,plan:'p1',gym:'home',orders:null,trainRules:null,miles:null};
+const DEF={start:385,goal:215,kcal:1900,protein:200,fat:70,steps:6000,mvdProtein:150,mvdWalk:15,startDate:new Date().toISOString().slice(0,10),usdaKey:'',aiKey:'',ymKey:'',theme:'ember',density:'comfortable',waterGoal:3.8,plan:'p1',gym:'home',orders:null,trainRules:null,miles:null,about:'24M, 5\'11\". All-time high 425 lb.\nMedical: umbilical hernia — reducible, no repair until roughly BMI 35 (~250 lb). Sleep apnea, CPAP ~7.5h nightly. Family history of heart disease and diabetes. Right knee is the walking limiter, not cardio fitness. No medications. Declined GLP-1s — do not relitigate unless I raise it.\nEating: two meals daily, no breakfast, not a snacker, confident cook, Asian-forward flavors, cilantro allergy, light weekend drinking. Failure mode is eating past full — volume and fiber are the lever, not willpower. Loves chicken thighs; one thigh meal a day, not two.\nTraining: home dumbbells plus walking. Walking HR 108-110 = Zone 1; real Zone 2 is 118-135. Resting HR 70-75.'};
 
 let S={profile:{...DEF},days:{},meals:[],lifts:{},reviews:[],chat:[],cache:{},recent:[],photos:[]};
 let cur=new Date().toISOString().slice(0,10);
@@ -1183,7 +1189,7 @@ async function ymCall(path,opts){
   }
   if(r.status===401||r.status===403)throw new Error('YMove key rejected. Check it in the Me tab.');
   if(!r.ok){let m='';try{const j=await r.clone().json();m=j.message||j.error||''}catch(e){}
-    throw new Error('YMove HTTP '+r.status+(m?' — '+m:''));}
+    throw new Error('YMove HTTP '+r.status+' on '+path.split('?')[0]+(m?' — '+m:'')+(r.status===404?' (endpoint not found — the API path may have changed)':''));}
   return r.json();
 }
 function timeLimitP(p,ms,msg){let tm;return Promise.race([p.finally(()=>clearTimeout(tm)),
@@ -1250,12 +1256,15 @@ async function ymText(q){
   return ymLogResult(d);
 }
 async function ymRecipes(opts){
+  /* Documented endpoint is /recipes/search — plain /recipes 404s.
+     Only params confirmed in YMove's docs are sent; minProtein is filtered
+     client-side below because it is not a documented query parameter. */
   const p=[];
   if(opts.q)p.push('query='+encodeURIComponent(opts.q));
-  if(opts.minProtein)p.push('minProtein='+num(opts.minProtein));
   if(opts.maxCalories)p.push('maxCalories='+num(opts.maxCalories));
+  if(opts.diet)p.push('diet='+encodeURIComponent(opts.diet));
   p.push('limit=20');
-  const d=await ymCall('/recipes?'+p.join('&'));
+  const d=await ymCall('/recipes/search?'+p.join('&'));
   return ymList(d).map(r=>{
     const n=r.nutrition||r.nutrients||r;
     return {id:pk(r,['id','recipeId'],rkey(pk(r,['title','name'],'r'))),
@@ -1270,7 +1279,7 @@ async function ymRecipes(opts){
         typeof i==='string'?i:String(pk(i,['original','name','text'],''))).filter(Boolean),
       steps:(pk(r,['instructions','steps','analyzedInstructions'],[])||[]).map(i=>
         typeof i==='string'?i:String(pk(i,['step','text'],''))).filter(Boolean)};
-  }).filter(r=>r.kcal>0);
+  }).filter(r=>r.kcal>0).filter(r=>!opts.minProtein||r.protein>=num(opts.minProtein));
 }
 async function ymExercises(muscle,equip){
   const p=['limit=40'];
@@ -1952,7 +1961,17 @@ function renderChat(){
 function ctx(){
   const p=S.profile,d=D(),a=avg7();let r=[],k=cur;
   for(let i=0;i<7;i++){const x=S.days[k];if(x&&(num(x.weight)||num(x.protein)))r.push(k+': '+(x.weight||'—')+'lb, '+R0(x.kcal)+'kcal, '+R0(x.protein)+'gP, '+R0(x.fat)+'gF, '+R0(x.steps)+' steps, CPAP '+num(x.cpap)+'h'+(x.trained?', lifted':'')+(x.src?', '+x.src:''));k=shift(k,-1)}
-  return "You are this person's transformation coach across a two-year project. Direct, warm, specific. Push back when they're wrong. Never flatter. Under 180 words unless asked for depth.\n\nFILE: 24M, 5'11\". All-time high 425 lb, started at "+p.start+", currently "+last().toFixed(1)+". Goal "+p.goal+" over 730 days. Day "+dayN()+".\nTargets: "+p.kcal+" kcal, "+p.protein+"g protein, "+p.fat+"g fat cap, "+p.steps+" steps.\nMedical: umbilical hernia — reducible, no repair until roughly BMI 35 (~250 lb). Sleep apnea, CPAP ~7.5h. Family history heart disease + diabetes. Right knee is the walking limiter. No meds. Declined GLP-1s — do not relitigate unless they raise it.\nEating: two meals daily, no breakfast, not a snacker, confident cook, Asian-forward flavors, cilantro allergy, light weekend drinking. Failure mode is eating past full — volume and fiber are the lever, not willpower. Loves chicken thighs; rule is one thigh meal a day, not two.\nTraining: home dumbbells plus walking. Walking HR 108-110 = Zone 1; real Zone 2 is 118-135. Resting HR 70-75.\nRules: reset is the next meal not the next Monday; plate before eating; 300g veg per meal; weigh raw or use the batch compiler; incline before speed.\nNever lower their calorie target on your own.\n\nLAST 7 DAYS:\n"+(r.length?r.join('\n'):'Nothing logged yet.')+"\n7-day avg: "+(a?a.toFixed(1)+' lb':'insufficient')+"\nToday: "+R0(d.kcal)+" kcal, "+R0(d.protein)+"gP, "+R0(d.fat)+"gF.";
+  const rules=orders().map(o=>'- '+o[0]+(o[1]?' ('+o[1]+')':'')).join('\n');
+  return "You are this person's transformation coach across a two-year project. Direct, warm, specific. "
+   +"Push back when they're wrong. Never flatter. Under 180 words unless asked for depth.\n\n"
+   +"FILE: started at "+p.start+", currently "+last().toFixed(1)+". Goal "+p.goal+" over 730 days. Day "+dayN()+".\n"
+   +"Targets: "+p.kcal+" kcal, "+p.protein+"g protein, "+p.fat+"g fat cap, "+p.steps+" steps.\n"
+   +(p.about?"About me:\n"+p.about+"\n":"")
+   +"\nNON-NEGOTIABLES:\n"+rules
+   +"\nNever lower their calorie target on your own — flag it for discussion.\n\nLAST 7 DAYS:\n"
+   +(r.length?r.join('\n'):'Nothing logged yet.')
+   +"\n7-day avg: "+(a?a.toFixed(1)+' lb':'insufficient')
+   +"\nToday: "+R0(d.kcal)+" kcal, "+R0(d.protein)+"gP, "+R0(d.fat)+"gF.";
 }
 async function send(){
   const t=$('chatIn').value.trim();if(!t)return;
@@ -2830,5 +2849,9 @@ function mountAI(){
 }
 mountAI();
 document.querySelectorAll('.nb').forEach(b=>{const p=b.onclick;b.onclick=function(e){p&&p.call(this,e);mountAI()}});
+
+/* About me — the AI context, now data not code */
+$('p-about').value=S.profile.about||'';
+$('saveAbout').onclick=()=>{S.profile.about=$('p-about').value.trim();save();toast('Saved')};
 
 </script></body></html>
