@@ -124,8 +124,8 @@ p{margin:0 0 10px}h1,h2,h3{margin:0;font-family:var(--disp)}
 .dotstrip{display:flex;gap:4px;flex-wrap:wrap;margin-top:14px}
 .sd{width:11px;height:11px;border-radius:4px;background:rgba(255,255,255,.07)}
 .sd.hit{background:var(--lime)}.sd.part{background:var(--flame)}.sd.miss{background:rgba(255,77,109,.45)}
-.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%) translateY(90px);background:var(--heat);color:#1A0F2E;padding:14px 24px;border-radius:99px;font-weight:700;font-size:14px;transition:transform .35s cubic-bezier(.22,1,.36,1);z-index:200;pointer-events:none;box-shadow:0 8px 30px rgba(255,77,109,.35);max-width:90%;text-align:center}
-.toast.up{transform:translateX(-50%) translateY(0)}
+.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%) translateY(24px) scale(.96);background:var(--heat);color:#1A0F2E;padding:14px 24px;border-radius:99px;font-weight:700;font-size:14px;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .22s ease,visibility .22s;z-index:200;pointer-events:none;box-shadow:0 8px 30px rgba(255,77,109,.35);max-width:90%;text-align:center;opacity:0;visibility:hidden}
+.toast.up{transform:translateX(-50%) translateY(0) scale(1);opacity:1;visibility:visible}
 .burst{position:fixed;inset:0;pointer-events:none;z-index:300;overflow:hidden}
 .spark{position:absolute;width:9px;height:9px;border-radius:2px;animation:fly 1.5s ease-out forwards}
 @keyframes fly{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--tx),var(--ty)) rotate(600deg);opacity:0}}
@@ -400,6 +400,16 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
  <div class="card"><div class="card-t">Recent sessions</div><div id="liftLog"></div></div>
 </div>
 <div class="view" id="v-chart">
+ <div class="card">
+  <div class="card-t">Day history</div>
+  <div class="card-s">Every day you have touched, and what is still missing from it. Tap any day to edit every field.</div>
+  <div class="pair" style="margin-bottom:12px">
+   <div class="mini"><label>Jump to a date</label><input type="date" id="histJump"></div>
+   <div class="mini"><label>Show</label><select id="histRange"><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="9999">Everything logged</option></select></div>
+  </div>
+  <div class="qgrid" style="margin-bottom:10px"><button class="q" id="histGaps">Only days with gaps</button><button class="q hot" id="histAll">All days</button></div>
+  <div id="histList" style="max-height:460px;overflow-y:auto"></div>
+ </div>
  <div class="card" style="padding:14px"><div id="chart"></div></div>
  <div class="card"><div class="card-t">Trends</div><div id="trends"></div></div>
  <div class="card">
@@ -440,6 +450,32 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
   <div class="mini" style="margin-bottom:12px"><label>One change that removes it</label><textarea class="nlbox" id="q6" style="min-height:70px"></textarea></div>
   <div class="mini" style="margin-bottom:14px"><label>What went right</label><textarea class="nlbox" id="q7" style="min-height:70px"></textarea></div>
   <button class="btn" id="saveRev">File review</button><div id="revLog" style="margin-top:16px"></div>
+ </div>
+</div>
+
+<div class="view" id="v-day">
+ <div class="card">
+  <div class="btnrow"><button class="btn alt sm" id="dayBack">← History</button><button class="btn alt sm" id="dayPrev">← Prev</button><button class="btn alt sm" id="dayNext">Next →</button></div>
+  <div class="card-t" style="margin-top:14px;font-size:24px" id="dayTitle"></div>
+  <div class="card-s" id="daySub"></div>
+  <div id="dayGaps"></div>
+ </div>
+ <div id="dayForm"></div>
+ <div class="card">
+  <div class="card-t">Logged items</div>
+  <div class="card-s">Removing an item subtracts it from that day's totals.</div>
+  <div id="dayEntries"></div>
+ </div>
+ <div class="card">
+  <div class="card-t">Notes</div>
+  <textarea class="nlbox" id="day-notes" placeholder="What made this day easy or hard."></textarea>
+ </div>
+ <div class="card">
+  <button class="btn" id="daySave">Save this day</button>
+  <div class="btnrow" style="margin-top:10px">
+   <button class="btn alt sm" id="dayCopyPrev">Copy previous day's movement</button>
+   <button class="btn danger sm" id="dayWipe">Clear this day</button>
+  </div>
  </div>
 </div>
 
@@ -517,6 +553,12 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
   <input type="file" id="impHealthFile" accept=".xml,.gpx,.tcx,.csv,text/xml,text/csv" style="display:none">
   <div id="impStatus" style="margin-top:12px"></div>
   <p class="note" style="margin-top:10px;font-size:12px"><b>Apple Health:</b> Health app → your photo → Export All Health Data → unzip → pick <b>export.xml</b>. <b>Strava:</b> open an activity → ⋯ → Export GPX.</p>
+ </div>
+ <div id="recoverBox"></div>
+ <div class="card">
+  <div class="card-t">Storage health</div>
+  <div class="card-s">Every save also writes a local backup. This is where you find out whether this browser is actually keeping it.</div>
+  <div id="storeBox"></div>
  </div>
  <div class="card">
   <div class="card-t">Your data</div>
@@ -875,7 +917,17 @@ const R0=v=>Math.round(num(v));
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rkey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
 
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('up');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('up'),2600)}
+var _toastT=null;
+function toast(m){
+  const t=$('toast'); if(!t)return;
+  t.textContent=m;
+  clearTimeout(_toastT);
+  /* restart the entrance even if it is already showing */
+  t.classList.remove('up');
+  void t.offsetWidth;
+  t.classList.add('up');
+  _toastT=setTimeout(()=>{t.classList.remove('up')},2000);
+}
 function burst(){const b=$('burst'),cs=['#FF4D6D','#FF9F1C','#35E8A0','#4CC9F0','#B44EF0'];for(let i=0;i<44;i++){const s=document.createElement('div');s.className='spark';s.style.left='50%';s.style.top='42%';s.style.background=cs[i%5];s.style.setProperty('--tx',(Math.random()*640-320)+'px');s.style.setProperty('--ty',(Math.random()*560-160)+'px');s.style.animationDelay=(Math.random()*.25)+'s';b.appendChild(s);setTimeout(()=>s.remove(),1900)}}
 
 /* ═══ STORAGE — real localStorage, not a sandbox ═══ */
@@ -2202,7 +2254,7 @@ $('saveProf').onclick=()=>{
   S.profile.usdaKey=$('p-usda').value.trim();S.profile.aiKey=$('p-ai').value.trim();
   S.profile.ymKey=$('p-ym').value.trim();
   save();renderHome();renderChart();renderQuality();renderChat();toast('Saved')};
-$('expBtn').onclick=()=>{const b=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+$('expBtn').onclick=()=>{const b=new Blob([JSON.stringify(Object.assign({_origin:location.origin,_exported:new Date().toISOString()},S),null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='descent-'+cur+'.json';a.click()};
 $('impBtn').onclick=()=>$('impFile').click();
 $('impFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
@@ -2215,7 +2267,9 @@ $('impFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
 $('clearCache').onclick=()=>{S.cache={};save();renderQuality();toast('Cache cleared')};
 $('resetBtn').onclick=()=>{if(!confirm('Erase everything permanently?'))return;
   S={profile:{...DEF},days:{},meals:[],lifts:{},reviews:[],chat:[],cache:{}};
-  try{localStorage.removeItem(KEY)}catch(e){}boot(true);toast('Reset')};
+  try{localStorage.removeItem(KEY)}catch(e){}
+  try{bdb().then(db=>{const tx=db.transaction('b','readwrite');tx.objectStore('b').delete('snapshot')})}catch(e){}
+  boot(true);toast('Reset');if(typeof renderStorage==='function')renderStorage()};
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tog]');if(t){t.classList.toggle('on');grabStep()}
@@ -2820,18 +2874,25 @@ document.addEventListener('click',e=>{
   if(pl){S.profile.plan=pl.dataset.plan;moveOff=false;save();renderMove()}
 });
 
-/* nav: render the new tabs */
+/* nav: one hook, one pass. Previously four modules each wrapped
+   b.onclick, stacking four layers of indirection per tab click. */
+var TAB_HOOKS=[];
+function onTab(fn){TAB_HOOKS.push(fn)}
 document.querySelectorAll('.nb').forEach(b=>{
-  const prev=b.onclick;
+  const base=b.onclick;
   b.onclick=function(ev){
-    prev&&prev.call(this,ev);
+    base&&base.call(this,ev);
     const v=b.dataset.v;
-    if(v==='food')renderFoodMode();
-    if(v==='move')renderMove();
-    if(v==='me'){renderOrders();renderTr()}
-    if(v==='check'){renderBoxes();renderCiSummary()}
+    TAB_HOOKS.forEach(fn=>{try{fn(v)}catch(e){console.warn('tab hook',e)}});
   };
 });
+onTab(v=>{
+  if(v==='food')renderFoodMode();
+  if(v==='move')renderMove();
+  if(v==='me'){renderOrders();renderTr()}
+  if(v==='check'){renderBoxes();renderCiSummary()}
+});
+onTab(()=>mountAI());
 const _rs=renderStep;
 renderStep=function(skip){_rs(skip);if(step===4)renderBoxes();if(step===5)renderCiSummary()};
 
@@ -2848,10 +2909,357 @@ function mountAI(){
   aiSlot('aiMove','◈ Adjust today for how I feel',aiMoveRun);
 }
 mountAI();
-document.querySelectorAll('.nb').forEach(b=>{const p=b.onclick;b.onclick=function(e){p&&p.call(this,e);mountAI()}});
 
 /* About me — the AI context, now data not code */
 $('p-about').value=S.profile.about||'';
 $('saveAbout').onclick=()=>{S.profile.about=$('p-about').value.trim();save();toast('Saved')};
+
+/* ═══════════════════════════════════════════════════
+   PERSISTENCE — localStorage is the working copy.
+   IndexedDB is a durable mirror. Browsers evict
+   localStorage far more readily than IndexedDB, and
+   an origin granted persistent storage is exempt from
+   routine eviction entirely.
+   ═══════════════════════════════════════════════════ */
+var STORE_OK=null,LAST_MIRROR=null,MIRROR_WARN='';
+
+function bdb(){
+  return new Promise((res,rej)=>{
+    const rq=indexedDB.open('descent-backup',1);
+    rq.onupgradeneeded=()=>{const db=rq.result;if(!db.objectStoreNames.contains('b'))db.createObjectStore('b')};
+    rq.onsuccess=()=>res(rq.result);
+    rq.onerror=()=>rej(new Error('Backup store unavailable'));
+  });
+}
+async function mirrorPut(){
+  try{
+    const db=await bdb();
+    const payload={t:Date.now(),v:1,state:JSON.stringify(S)};
+    await new Promise((res,rej)=>{
+      const tx=db.transaction('b','readwrite');
+      tx.objectStore('b').put(payload,'snapshot');
+      tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);
+    });
+    LAST_MIRROR=payload.t;return true;
+  }catch(e){MIRROR_WARN=e.message;return false}
+}
+async function mirrorGet(){
+  try{
+    const db=await bdb();
+    return await new Promise(res=>{
+      const tx=db.transaction('b','readonly');
+      const r=tx.objectStore('b').get('snapshot');
+      r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null);
+    });
+  }catch(e){return null}
+}
+function dayCount(o){try{return Object.keys((o&&o.days)||{}).length}catch(e){return 0}}
+/* An empty stub for today is created by boot() on every load, so a raw key count
+   can never distinguish "fresh browser" from "wiped browser". Count real content. */
+function realDays(o){
+  try{
+    const d=(o&&o.days)||{};
+    return Object.keys(d).filter(k=>{
+      const x=d[k]||{};
+      return num(x.weight)>0||num(x.kcal)>0||num(x.protein)>0||num(x.steps)>0||
+             num(x.walk)>0||num(x.cpap)>0||x.trained||x.notes||(x.entries&&x.entries.length);
+    }).length;
+  }catch(e){return 0}
+}
+
+/* every write to localStorage also writes the mirror */
+const _saveNow=saveNow;
+saveNow=function(){const ok=_saveNow();mirrorPut();return ok};
+
+/* ask the browser to stop evicting this origin */
+async function requestPersistence(){
+  try{
+    if(!navigator.storage||!navigator.storage.persist){STORE_OK='unsupported';return}
+    STORE_OK=navigator.storage.persisted?await navigator.storage.persisted():false;
+    if(!STORE_OK)STORE_OK=await navigator.storage.persist();
+  }catch(e){STORE_OK='error'}
+}
+
+/* is this an ephemeral context? private tabs and in-app webviews lose everything on close */
+function storageEphemeral(){
+  try{
+    const k='__t'+Date.now();
+    localStorage.setItem(k,'1');
+    const ok=localStorage.getItem(k)==='1';
+    localStorage.removeItem(k);
+    return !ok;
+  }catch(e){return true}
+}
+
+/* on boot: if localStorage is empty or thinner than the mirror, recover */
+async function recoverIfNeeded(){
+  const snap=await mirrorGet();
+  if(!snap)return;
+  LAST_MIRROR=snap.t;
+  let backup=null;
+  try{backup=JSON.parse(snap.state)}catch(e){return}
+  const here=realDays(S),there=realDays(backup);
+  if(there===0)return;
+  const apply=(msg)=>{
+    S=Object.assign({profile:{...DEF},days:{},meals:[],lifts:{},reviews:[],chat:[],cache:{},recent:[],photos:[]},backup);
+    S.profile=Object.assign({...DEF},S.profile||{});
+    _saveNow();boot(true);toast(msg);renderStorage();
+  };
+  /* Nothing real in this browser but the mirror has content -> the working copy
+     was wiped. Restore without asking; there is nothing to lose. */
+  if(here===0){apply('Recovered '+there+' day'+(there===1?'':'s')+' from local backup');return}
+  if(there>here){
+    const el=$('recoverBox');
+    if(el){
+      el.innerHTML='<div class="verdict bad"><b>A newer backup exists.</b> This browser holds '+here+
+        ' day'+(here===1?'':'s')+' of real data but the backup has '+there+
+        '. Something wiped the working copy.<br><br><button class="btn sm" id="doRecover">Restore '+there+' days</button></div>';
+      $('doRecover').onclick=()=>apply('Restored '+there+' days');
+    }
+  }
+}
+
+/* Every storage API is origin-scoped. Netlify hands out per-deploy and per-branch
+   hostnames (<hash>--site.netlify.app, deploy-preview-N--site.netlify.app) which are
+   separate origins with separate, empty storage. Visiting one of those looks exactly
+   like "the app lost my data". Detect and shout about it. */
+function originTrouble(){
+  const h=location.hostname,p=location.protocol;
+  if(p==='file:')return 'opened as a local file — storage is unreliable and every download is a fresh start';
+  if(h.indexOf('--')>=0)return 'a Netlify per-deploy preview URL, not your real site — it gets its own empty storage every build';
+  if(/^deploy-preview-/.test(h))return 'a Netlify deploy preview, not your real site';
+  if(h==='localhost'||h==='127.0.0.1')return 'localhost — separate storage from your live site';
+  return '';
+}
+function standalone(){
+  try{return !!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||!!navigator.standalone}
+  catch(e){return false}
+}
+
+/* honest storage report */
+async function renderStorage(){
+  const el=$('storeBox'); if(!el)return;
+  const eph=storageEphemeral();
+  let quota='';
+  try{
+    if(navigator.storage&&navigator.storage.estimate){
+      const e=await navigator.storage.estimate();
+      if(e&&e.usage!=null)quota=(e.usage/1048576).toFixed(1)+' MB used of '+
+        (e.quota?(e.quota/1048576).toFixed(0)+' MB':'unknown');
+    }
+  }catch(e){}
+  const bad=originTrouble();
+  const rows=[
+    ['Bound to',location.origin.replace(/^https?:\/\//,'')],
+    ['Launched from',standalone()?'home screen (best)':'a browser tab'],
+    ['Days logged here',realDays(S)+' real, '+dayCount(S)+' total'],
+    ['Local backup',LAST_MIRROR?new Date(LAST_MIRROR).toLocaleString():'none yet'],
+    ['Eviction protection',STORE_OK===true?'granted':STORE_OK==='unsupported'?'not supported by this browser':'NOT granted'],
+    ['Storage used',quota||'unavailable']
+  ];
+  el.innerHTML=(bad?'<div class="verdict bad"><b>Wrong address — this is why your data keeps vanishing.</b><br>'+
+      'You are on <b>'+esc(location.hostname)+'</b>, which is '+esc(bad)+'.<br><br>'+
+      'Your data is saved per-address. Open <b>stanshealthtracker.netlify.app</b> directly, '+
+      'add that to your home screen, and only ever launch it from there.</div>':'')+
+    (!standalone()&&!bad?'<div class="verdict"><b>Add this to your home screen.</b> '+
+      'Share icon \u2192 Add to Home Screen, then always launch from that icon. '+
+      'Browser tabs get their storage cleared far more aggressively than installed apps do.</div>':'')+
+    (eph?'<div class="verdict bad"><b>This browser is not saving anything permanently.</b> '+
+      'You are almost certainly in a private tab, or opened this from inside another app. '+
+      'Open it in Safari or Chrome directly and add it to your home screen.</div>':'')+
+    (STORE_OK===false?'<div class="verdict"><b>Eviction protection was refused.</b> '+
+      'On iPhone, adding this to your home screen usually fixes it. Until then, export weekly.</div>':'')+
+    rows.map(r=>'<div class="lrow"><div class="b"><div class="t1">'+r[0]+'</div></div><div class="tag '+
+      (/NOT|none|unavailable/.test(String(r[1]))?'bad':'next')+'">'+esc(String(r[1]))+'</div></div>').join('')+
+    '<div class="btnrow" style="margin-top:12px"><button class="btn alt sm" id="forceBackup">Back up now</button>'+
+    '<button class="btn alt sm" id="restoreBackup">Restore from backup</button></div>';
+  $('forceBackup').onclick=async()=>{await mirrorPut();renderStorage();toast('Backed up')};
+  $('restoreBackup').onclick=async()=>{
+    const snap=await mirrorGet();
+    if(!snap)return toast('No backup found');
+    let b=null;try{b=JSON.parse(snap.state)}catch(e){return toast('Backup unreadable')}
+    if(!confirm('Replace this browser\'s data with the backup from '+new Date(snap.t).toLocaleString()+'?'))return;
+    S=Object.assign({profile:{...DEF},days:{},meals:[],lifts:{},reviews:[],chat:[],cache:{},recent:[],photos:[]},b);
+    S.profile=Object.assign({...DEF},S.profile||{});
+    _saveNow();boot(true);toast('Restored '+dayCount(S)+' days');renderStorage();
+  };
+}
+
+/* ═══ PERSISTENCE WIRING — runs after boot() ═══ */
+(async()=>{
+  await requestPersistence();
+  await recoverIfNeeded();
+  await mirrorPut();
+  renderStorage();
+  if(storageEphemeral())
+    toast('Warning: this browser is not saving data permanently');
+})();
+
+onTab(v=>{if(v==='me')renderStorage()});
+
+/* ═══════════════════════════════════════════════════
+   DAY HISTORY + EDITOR
+   Every field the app can record, editable for any
+   date. Empty means "not logged", not zero — that
+   distinction drives the TDEE gates and forensics.
+   ═══════════════════════════════════════════════════ */
+var dayEdit=null,histGapsOnly=false;
+
+const DAY_GROUPS=[
+ {g:'Body',      f:[['weight','Weight lb','0.1'],['waist','Waist in','0.1']]},
+ {g:'Food',      f:[['kcal','Calories','1'],['protein','Protein g','1'],['fat','Fat g','1'],['carbs','Carbs g','1']]},
+ {g:'Movement',  f:[['steps','Steps','1'],['walk','Walk min','1'],['hr','Avg walk HR','1'],['rhr','Resting HR','1']]},
+ {g:'Sleep',     f:[['cpap','CPAP hrs','0.1'],['sleep','Sleep hrs','0.1']]},
+ {g:'Water',     f:[['water','Water L','0.1']]}
+];
+const DAY_TOGS=[['trained','Lifted'],['mobility','Mobility']].concat(BOXES);
+/* the fields worth chasing when a day looks half-finished */
+const GAP_FIELDS=[['weight','weight'],['kcal','calories'],['protein','protein'],['steps','steps'],['cpap','CPAP'],['water','water']];
+
+function dayGaps(d){
+  if(!d)return GAP_FIELDS.map(f=>f[1]);
+  return GAP_FIELDS.filter(([k])=>!(num(d[k])>0)).map(f=>f[1]);
+}
+function dayTouched(d){
+  if(!d)return false;
+  return GAP_FIELDS.some(([k])=>num(d[k])>0)||d.trained||d.notes||(d.entries&&d.entries.length);
+}
+function histKeys(){
+  const n=num($('histRange')?$('histRange').value:30,30);
+  if(n>9000)return Object.keys(S.days).filter(k=>dayTouched(S.days[k])).sort().reverse();
+  const out=[];
+  for(let i=0;i<n;i++){const k=shift(cur,-i);out.push(k)}
+  return out;
+}
+function renderHistory(){
+  const el=$('histList'); if(!el)return;
+  let keys=histKeys();
+  if(histGapsOnly)keys=keys.filter(k=>dayGaps(S.days[k]).length>0);
+  if(!keys.length){el.innerHTML='<div class="note" style="padding:12px 0">Nothing to show.</div>';return}
+  el.innerHTML=keys.map(k=>{
+    const d=S.days[k],gaps=dayGaps(d),touched=dayTouched(d);
+    const when=new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+    const bits=[];
+    if(d&&num(d.weight)>0)bits.push(num(d.weight).toFixed(1)+' lb');
+    if(d&&num(d.kcal)>0)bits.push(R0(d.kcal)+' kcal');
+    if(d&&num(d.protein)>0)bits.push(R0(d.protein)+'g P');
+    if(d&&num(d.steps)>0)bits.push(R0(d.steps).toLocaleString()+' steps');
+    if(d&&d.trained)bits.push('lifted');
+    const tag=!touched?'<div class="tag far">empty</div>'
+      :gaps.length===0?'<div class="tag done">complete</div>'
+      :'<div class="tag '+(gaps.length>3?'bad':'next')+'">'+gaps.length+' missing</div>';
+    return '<div class="lrow'+(k===cur?' today':'')+'" data-day="'+k+'" style="cursor:pointer">'+
+      '<div class="b"><div class="t1">'+when+(k===cur?' · today':'')+'</div>'+
+      '<div class="t2">'+(bits.length?esc(bits.join(' · ')):'nothing logged')+
+      (gaps.length&&touched?'<br><span style="color:var(--rose)">missing: '+esc(gaps.join(', '))+'</span>':'')+'</div></div>'+tag+'</div>';
+  }).join('');
+}
+function openDay(k){
+  dayEdit=k;
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+  $('v-day').classList.add('on');
+  window.scrollTo({top:0,behavior:'smooth'});
+  renderDayEditor();
+}
+function renderDayEditor(){
+  const k=dayEdit,d=S.days[k]||{};
+  $('dayTitle').textContent=new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  const dn=Math.round((new Date(k+'T12:00:00')-new Date(S.profile.startDate+'T12:00:00'))/864e5)+1;
+  $('daySub').textContent='Day '+dn+' of 730'+(k===cur?' · this is today':'');
+  const gaps=dayGaps(d);
+  $('dayGaps').innerHTML=gaps.length
+    ? '<div class="verdict"><b>Still missing:</b> '+esc(gaps.join(', '))+'. Blank means "never logged" — leave it blank rather than typing 0, because a real 0 and an empty field mean different things to the TDEE and plateau maths.</div>'
+    : '<div class="verdict good"><b>This day is complete.</b></div>';
+  $('dayForm').innerHTML=DAY_GROUPS.map(G=>
+    '<div class="card"><div class="card-t" style="font-size:15px">'+G.g+'</div>'+
+    '<div class="pair">'+G.f.map(([f,l,st])=>
+      '<div class="mini"><label>'+l+'</label><input type="number" step="'+st+'" data-df="'+f+'" value="'+(d[f]==null?'':d[f])+'"></div>'
+    ).join('')+'</div></div>').join('')+
+    '<div class="card"><div class="card-t" style="font-size:15px">Provenance</div>'+
+    '<div class="card-s">How the food numbers were arrived at. Plateau forensics and TDEE confidence both read this.</div>'+
+    '<div class="srcpick" id="daySrc">'+['weighed','estimated','restaurant'].map(x=>
+      '<button data-dsrc="'+x+'" class="'+((d.src||'estimated')===x?'on':'')+'">'+x[0].toUpperCase()+x.slice(1)+'</button>').join('')+'</div></div>'+
+    '<div class="card"><div class="card-t" style="font-size:15px">Boxes</div><div class="qgrid">'+
+      DAY_TOGS.map(([f,l])=>'<button class="q'+(d[f]?' on':'')+'" data-dtog="'+f+'">'+l+'</button>').join('')+
+    '</div></div>';
+  $('day-notes').value=d.notes||'';
+  const es=d.entries||[];
+  $('dayEntries').innerHTML=es.length
+    ? es.slice().reverse().map(e=>'<div class="lrow"><div class="b"><div class="t1">'+esc(e.name)+'</div>'+
+       '<div class="t2">'+e.kcal+' kcal · '+e.protein+'P '+e.fat+'F '+e.carbs+'C · '+esc(e.src||'')+'</div></div>'+
+       '<button class="q" data-dayrm="'+e.id+'" style="color:var(--rose);border-color:rgba(255,77,109,.3)">Remove</button></div>').join('')
+    : '<div class="note" style="padding:10px 0">No itemised entries on this day.'+
+      (num(d.kcal)>0?' The totals above were entered directly.':'')+'</div>';
+}
+function saveDayEdit(){
+  const k=dayEdit;
+  const d=S.days[k]||(S.days[k]={});
+  document.querySelectorAll('#dayForm [data-df]').forEach(i=>{
+    const f=i.dataset.df,v=i.value.trim();
+    if(v===''){delete d[f]}                       /* blank means never logged */
+    else d[f]=Math.max(0,num(v));                 /* never allow negatives */
+  });
+  document.querySelectorAll('#dayForm [data-dtog]').forEach(b=>{
+    const f=b.dataset.dtog;
+    if(b.classList.contains('on'))d[f]=true;else delete d[f];
+  });
+  const sp=document.querySelector('#daySrc button.on');
+  if(sp)d.src=sp.dataset.dsrc;
+  const n=$('day-notes').value.trim();
+  if(n)d.notes=n;else delete d.notes;
+  if(!dayTouched(d))delete S.days[k];             /* don't keep empty shells around */
+  saveNow();
+  renderHome();renderChart();renderHistory();
+  if(S.days[k])renderDayEditor();
+  toast('Saved '+new Date(k+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}));
+}
+function dayRemoveEntry(id){
+  const k=dayEdit,d=S.days[k];
+  if(!d||!d.entries)return;
+  const ix=d.entries.findIndex(e=>e.id===id); if(ix<0)return;
+  const e=d.entries[ix];
+  d.entries.splice(ix,1);
+  d.kcal=Math.max(0,R0(num(d.kcal)-e.kcal));
+  d.protein=Math.max(0,+(Math.max(0,num(d.protein)-e.protein)).toFixed(1));
+  d.fat=Math.max(0,+(Math.max(0,num(d.fat)-e.fat)).toFixed(1));
+  d.carbs=Math.max(0,+(Math.max(0,num(d.carbs)-e.carbs)).toFixed(1));
+  saveNow();renderDayEditor();renderHome();renderHistory();toast('Removed '+e.name);
+}
+
+/* ═══ DAY HISTORY WIRING ═══ */
+$('dayBack').onclick=()=>{document.querySelector('.nb[data-v="chart"]').click();renderHistory()};
+$('dayPrev').onclick=()=>{dayEdit=shift(dayEdit,-1);renderDayEditor()};
+$('dayNext').onclick=()=>{dayEdit=shift(dayEdit,1);renderDayEditor()};
+$('daySave').onclick=saveDayEdit;
+$('dayWipe').onclick=()=>{
+  if(!confirm('Delete everything logged on this day? This cannot be undone.'))return;
+  delete S.days[dayEdit];saveNow();renderHome();renderChart();renderHistory();renderDayEditor();
+  toast('Day cleared');
+};
+$('dayCopyPrev').onclick=()=>{
+  const y=S.days[shift(dayEdit,-1)];
+  if(!y)return toast('Nothing logged the day before');
+  let n=0;
+  ['steps','walk','hr','rhr','cpap','sleep'].forEach(f=>{
+    if(y[f]!=null){const i=document.querySelector('#dayForm [data-df="'+f+'"]');if(i){i.value=y[f];n++}}
+  });
+  toast(n?'Filled '+n+' fields — press Save':'Nothing to copy');
+};
+$('histGaps').onclick=()=>{histGapsOnly=true;$('histGaps').classList.add('hot');$('histAll').classList.remove('hot');renderHistory()};
+$('histAll').onclick=()=>{histGapsOnly=false;$('histAll').classList.add('hot');$('histGaps').classList.remove('hot');renderHistory()};
+$('histRange').onchange=renderHistory;
+$('histJump').onchange=()=>{const v=$('histJump').value;if(/^\d{4}-\d{2}-\d{2}$/.test(v))openDay(v)};
+document.addEventListener('click',e=>{
+  const row=e.target.closest('[data-day]');
+  if(row&&!e.target.closest('button'))openDay(row.dataset.day);
+  const tg=e.target.closest('[data-dtog]');
+  if(tg)tg.classList.toggle('on');
+  const sp=e.target.closest('#daySrc button');
+  if(sp){document.querySelectorAll('#daySrc button').forEach(x=>x.classList.remove('on'));sp.classList.add('on')}
+  const rm=e.target.closest('[data-dayrm]');
+  if(rm)dayRemoveEntry(rm.dataset.dayrm);
+});
+onTab(v=>{if(v==='chart')renderHistory()});
+renderHistory();
 
 </script></body></html>
