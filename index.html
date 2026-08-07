@@ -394,6 +394,45 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
   <button class="btn" id="moveSave" style="margin-top:16px">Log session</button>
   <div class="note" id="moveWalk" style="margin-top:10px"></div><div id="aiMove"></div>
  </div>
+ <div class="card">
+  <div class="card-t">Build me a session</div>
+  <div class="card-s">AI writes a workout around today's programmed focus, your equipment, and every training rule you have set. Needs an Anthropic key.</div>
+  <div class="pair" style="margin-bottom:10px">
+   <div class="mini"><label>Equipment</label><select id="wkGear">
+    <option value="bodyweight only">Bodyweight only</option>
+    <option value="dumbbells" selected>Dumbbells</option>
+    <option value="dumbbells and bands">Dumbbells + bands</option>
+    <option value="bands only">Bands only</option>
+   </select></div>
+   <div class="mini"><label>Minutes</label><input type="number" id="wkMins" value="40"></div>
+  </div>
+  <div class="qgrid" style="margin-bottom:10px" id="wkFeel">
+   <button class="q hot" data-feel="normal">Feeling normal</button>
+   <button class="q" data-feel="tired">Low energy</button>
+   <button class="q" data-feel="knee">Knee is cranky</button>
+   <button class="q" data-feel="nofloor">Nothing on the floor</button>
+  </div>
+  <button class="btn cool" id="wkGo">Generate a session</button>
+  <div id="wkOut" style="margin-top:12px"></div>
+ </div>
+ <div class="card">
+  <div class="card-t">Other movement</div>
+  <div class="card-s">Anything that is not a programmed lift — a run, a bike, yard work, a sport. Log the calories your watch or run app reported, or let AI estimate them.</div>
+  <div class="pair" style="margin-bottom:10px">
+   <div class="mini"><label>Activity</label><input class="txt" id="act-name" placeholder="easy jog, mowing, basketball" style="text-align:left;font-size:14px;font-family:var(--body);font-weight:500"></div>
+   <div class="mini"><label>Minutes</label><input type="number" id="act-min" placeholder="30"></div>
+  </div>
+  <div class="pair" style="margin-bottom:10px">
+   <div class="mini"><label>Calories burned</label><input type="number" id="act-kcal" placeholder="from your app"></div>
+   <div class="mini"><label>Avg HR</label><input type="number" id="act-hr" placeholder="optional"></div>
+  </div>
+  <div class="btnrow">
+   <button class="btn" id="actAdd" style="flex:2">Log it</button>
+   <button class="btn alt sm" id="actEst" style="flex:1">Estimate calories</button>
+  </div>
+  <div id="actOut" style="margin-top:10px"></div>
+  <div id="actList" style="margin-top:12px"></div>
+ </div>
  <div class="card"><div class="card-t">The week</div><div id="weekBox"></div></div>
  <div class="card"><div class="card-t" style="color:var(--rose)">Training rules</div><ul class="flags" id="trainRules"></ul>
   <p class="note" style="margin-top:12px">Edit these in the Me tab.</p></div>
@@ -461,6 +500,19 @@ body.lightmode .prow,body.lightmode .ptot div,body.lightmode .bigout{background:
   <div id="dayGaps"></div>
  </div>
  <div id="dayForm"></div>
+ <div class="card">
+  <div class="card-t">Add food to this day</div>
+  <div class="card-s">Same engine as the Food tab. Type what you ate and it works out the macros — no manual arithmetic.</div>
+  <textarea class="nlbox" id="dayFoodIn" placeholder="360g chicken thigh, 200g rice, 300g broccoli"></textarea>
+  <div class="srcpick" id="dayFoodSrc"><button data-dsrc2="weighed" class="on">Weighed</button><button data-dsrc2="estimated">Estimated</button><button data-dsrc2="restaurant">Restaurant</button></div>
+  <div class="btnrow" style="margin-top:12px">
+   <button class="btn cool" id="dayFoodGo" style="flex:2">Work out the macros</button>
+   <button class="btn alt sm" id="dayFoodSearch" style="flex:1">Search</button>
+  </div>
+  <input class="txt" id="dayFoodQ" placeholder="search food databases" style="display:none;margin-top:10px">
+  <div class="qgrid" id="dayFavs" style="margin-top:12px"></div>
+  <div id="dayFoodOut"></div>
+ </div>
  <div class="card">
   <div class="card-t">Logged items</div>
   <div class="card-s">Removing an item subtracts it from that day's totals.</div>
@@ -2010,21 +2062,7 @@ function renderChat(){
   $('chat').innerHTML=S.chat.length?S.chat.map(m=>'<div class="m '+(m.role==='user'?'u':'a')+'"><div class="who">'+(m.role==='user'?'You':'Coach')+'</div><div class="bd">'+esc(m.content)+'</div></div>').join(''):'<div class="note">Add an Anthropic API key in the Me tab to enable the coach. Everything else works without it.</div>';
   $('chat').scrollTop=$('chat').scrollHeight;
 }
-function ctx(){
-  const p=S.profile,d=D(),a=avg7();let r=[],k=cur;
-  for(let i=0;i<7;i++){const x=S.days[k];if(x&&(num(x.weight)||num(x.protein)))r.push(k+': '+(x.weight||'—')+'lb, '+R0(x.kcal)+'kcal, '+R0(x.protein)+'gP, '+R0(x.fat)+'gF, '+R0(x.steps)+' steps, CPAP '+num(x.cpap)+'h'+(x.trained?', lifted':'')+(x.src?', '+x.src:''));k=shift(k,-1)}
-  const rules=orders().map(o=>'- '+o[0]+(o[1]?' ('+o[1]+')':'')).join('\n');
-  return "You are this person's transformation coach across a two-year project. Direct, warm, specific. "
-   +"Push back when they're wrong. Never flatter. Under 180 words unless asked for depth.\n\n"
-   +"FILE: started at "+p.start+", currently "+last().toFixed(1)+". Goal "+p.goal+" over 730 days. Day "+dayN()+".\n"
-   +"Targets: "+p.kcal+" kcal, "+p.protein+"g protein, "+p.fat+"g fat cap, "+p.steps+" steps.\n"
-   +(p.about?"About me:\n"+p.about+"\n":"")
-   +"\nNON-NEGOTIABLES:\n"+rules
-   +"\nNever lower their calorie target on your own — flag it for discussion.\n\nLAST 7 DAYS:\n"
-   +(r.length?r.join('\n'):'Nothing logged yet.')
-   +"\n7-day avg: "+(a?a.toFixed(1)+' lb':'insufficient')
-   +"\nToday: "+R0(d.kcal)+" kcal, "+R0(d.protein)+"gP, "+R0(d.fat)+"gF.";
-}
+
 async function send(){
   const t=$('chatIn').value.trim();if(!t)return;
   const key=(S.profile.aiKey||'').trim();
@@ -2580,7 +2618,7 @@ function allSessions(){
 }
 function currentSession(){
   const {plan,day}=todayPlan();
-  const mode=S.profile.gym==='gym'?'gym':'home';
+  const mode='home';
   if(moveOff&&moveKey){
     const f=allSessions().find(x=>x.key===moveKey);
     if(f)return{plan:PLANS[f.plan],sk:f.s,pk:f.plan,mode,rest:false};
@@ -2591,11 +2629,10 @@ function currentSession(){
 function renderMove(){
   const el=$('moveList'); if(!el)return;
   const {plan,day,dow}=todayPlan();
-  const mode=S.profile.gym==='gym'?'gym':'home';
+  const mode='home';
   $('planPick').innerHTML=Object.keys(PLANS).map(k=>
     '<button class="q '+(k===(S.profile.plan||'p1')?'hot':'')+'" data-plan="'+k+'">'+PLANS[k].n.split('·')[1].trim()+'</button>').join('');
-  $('venuePick').innerHTML=[['home','At home'],['gym','At the gym']].map(([v,l])=>
-    '<button class="'+(mode===v?'on':'')+'" data-venue="'+v+'">'+l+'</button>').join('');
+  const vp=$('venuePick'); if(vp)vp.style.display='none';
   $('planWhy').innerHTML='<b>'+esc(plan.n)+' · '+plan.w+'</b><br>'+esc(plan.why);
   $('moveDow').textContent=dow;
   $('moveOnPlan').classList.toggle('hot',!moveOff);
@@ -2613,7 +2650,7 @@ function renderMove(){
     $('moveSave').style.display='none';
   }else{
     const S2=C.plan.sessions[C.sk],ex=S2[C.mode];
-    $('moveHead').innerHTML='<div class="verdict"><b>'+esc(S2.n)+'</b> · '+esc(S2.f)+' · '+(C.mode==='gym'?'gym':'home')+' version</div>';
+    $('moveHead').innerHTML='<div class="verdict"><b>'+esc(S2.n)+'</b> · '+esc(S2.f)+' · at home</div>';
     const saved=S.lifts[cur+':'+C.pk+'-'+C.sk+'-'+C.mode]||{};
     el.innerHTML=ex.map((e,i)=>'<div class="lrow"><div class="b"><div class="t1">'+esc(e[0])+'</div><div class="t2">'+esc(e[1])+(e[2]?' — '+esc(e[2]):'')+'</div></div>'+
       '<input type="number" placeholder="lb" data-mex="'+i+'" data-mf="w" value="'+(saved[i]&&saved[i].w!=null?saved[i].w:'')+'">'+
@@ -2761,6 +2798,194 @@ function aiMoveRun(){
     '\n\nTODAY is '+dow+'. Programmed: '+sess+'. Plus: '+(day.walk||'nothing')+
     '\nSlept '+(d.cpap||'?')+'h CPAP. '+R0(d.steps)+' steps so far. '+R0(d.protein)+'g protein so far.'+
     '\n\nShould I train this as written today, or adjust it? Be specific about which exercises.'}],700);
+}
+
+/* ═══════════════════════════════════════════════════
+   FULL COACH CONTEXT
+   The coach sees everything the app knows: 28 days of
+   detail, trends, measured TDEE, training history,
+   body measurements, reviews, achievements, gaps.
+   Older days are summarised weekly so long histories
+   stay inside a sane prompt size.
+   ═══════════════════════════════════════════════════ */
+function ctxDays(n){
+  const out=[];let k=cur;
+  for(let i=0;i<n;i++){
+    const x=S.days[k];
+    if(x&&dayTouched(x)){
+      const bits=[];
+      if(num(x.weight))bits.push(num(x.weight).toFixed(1)+'lb');
+      if(num(x.kcal))bits.push(R0(x.kcal)+'kcal');
+      if(num(x.protein))bits.push(R0(x.protein)+'gP');
+      if(num(x.fat))bits.push(R0(x.fat)+'gF');
+      if(num(x.carbs))bits.push(R0(x.carbs)+'gC');
+      if(num(x.steps))bits.push(R0(x.steps)+' steps');
+      if(num(x.walk))bits.push(x.walk+'min walk');
+      if(num(x.hr))bits.push('HR '+x.hr);
+      if(num(x.cpap))bits.push('CPAP '+x.cpap+'h');
+      if(num(x.water))bits.push(x.water+'L water');
+      if(x.trained)bits.push('LIFTED');
+      if(x.veg)bits.push('300g veg');
+      if(x.salty)bits.push('salty/restaurant');
+      if(x.src)bits.push(x.src);
+      let line=k+': '+bits.join(', ');
+      if(x.entries&&x.entries.length)line+='\n    ate: '+x.entries.map(e=>e.name+' ('+e.kcal+'kcal/'+e.protein+'gP)').join('; ');
+      if(x.notes)line+='\n    note: '+x.notes;
+      out.push(line);
+    }
+    k=shift(k,-1);
+  }
+  return out;
+}
+function ctxWeekly(fromDay,toDay){
+  const out=[];
+  for(let w=fromDay;w<toDay;w+=7){
+    const days=[];
+    for(let i=w;i<w+7;i++){const x=S.days[shift(cur,-i)];if(x&&dayTouched(x))days.push(x)}
+    if(!days.length)continue;
+    const mean=(f)=>{const v=days.filter(x=>num(x[f])>0);return v.length?Math.round(v.reduce((a,x)=>a+num(x[f]),0)/v.length):null};
+    const wt=mean('weight'),kc=mean('kcal'),pr=mean('protein'),st=mean('steps');
+    const lifts=days.filter(x=>x.trained).length;
+    out.push('weeks ago '+Math.floor(w/7)+': '+days.length+' days logged'+
+      (wt?', avg '+wt+'lb':'')+(kc?', '+kc+'kcal':'')+(pr?', '+pr+'gP':'')+
+      (st?', '+st+' steps':'')+', '+lifts+' sessions');
+  }
+  return out;
+}
+function ctxTraining(){
+  const ks=Object.keys(S.lifts).sort().reverse().slice(0,12);
+  return ks.map(k=>{
+    const parts=k.split(':'),s=S.lifts[k];
+    const sets=Object.keys(s).map(i=>s[i]).filter(x=>num(x.w)>0||num(x.r)>0);
+    const vol=sets.reduce((a,x)=>a+num(x.w)*num(x.r),0);
+    return parts[0]+' '+liftName(parts[1])+' — '+sets.length+' exercises, '+R0(vol).toLocaleString()+'lb volume';
+  });
+}
+function ctx(){
+  const p=S.profile,d=D(),T=computeTDEE(),F2=forensics();
+  const recent=ctxDays(28),older=ctxWeekly(28,182);
+  const rules=orders().map(o=>'- '+o[0]+(o[1]?' ('+o[1]+')':'')).join('\n');
+  const tr=trainRules().map(r=>'- '+r).join('\n');
+  const lifts=ctxTraining();
+  const ph=(S.photos||[]).filter(x=>x.waist||x.belly||x.chest).slice(-6)
+    .map(x=>x.date+': '+[x.weight?x.weight+'lb':'',x.waist?'waist '+x.waist+'"':'',x.belly?'stomach '+x.belly+'"':'',x.chest?'chest '+x.chest+'"':''].filter(Boolean).join(', '));
+  const rev=(S.reviews||[]).slice(-3).map(r=>r.date+' — friction: '+(r.q5||'—')+' | fix: '+(r.q6||'—')+' | worked: '+(r.q7||'—'));
+  const got=earned().filter(a=>a.got);
+  const gaps=dayGaps(d);
+  const a7=avgN(7),a14=avgN(14),a28=avgN(28);
+  const {plan,day,dow}=todayPlan();
+
+  return "You are this person's transformation coach across a two-year project. Direct, warm, specific. "
+   +"Push back when they're wrong, with evidence. Never flatter. Be honest about what the data cannot tell you. "
+   +"Under 180 words unless asked for depth.\n\n"
+   +"=== WHO ===\n"
+   +"Started "+p.start+" lb, now "+last().toFixed(1)+" lb. Goal "+p.goal+" over 730 days. Day "+dayN()+".\n"
+   +"Targets: "+p.kcal+" kcal, "+p.protein+"g protein, "+p.fat+"g fat cap, "+p.steps+" steps, "+p.waterGoal+"L water.\n"
+   +(p.about?p.about+"\n":"")
+   +"\n=== NON-NEGOTIABLES (their own words) ===\n"+rules
+   +"\n\n=== TRAINING CONSTRAINTS (medical, absolute) ===\n"+tr
+   +"\n\n=== TRENDS ===\n"
+   +"7-day avg: "+(a7?a7.toFixed(1)+' lb':'insufficient data')
+   +" | 14-day: "+(a14?a14.toFixed(1)+' lb':'—')
+   +" | 28-day: "+(a28?a28.toFixed(1)+' lb':'—')+"\n"
+   +(T.ready
+     ? "Measured TDEE: "+T.tdee+" kcal ±"+T.band+" (confidence "+T.conf+"%). Actual rate "+T.rate+" lb/wk from "
+       +T.weighIns+" weigh-ins over "+T.spanDays+" days, "+T.weighedPct+"% weighed not estimated."
+       +(T.early?" Under three weeks — early water loss may inflate this.":"")
+     : "Measured TDEE: not yet available — "+T.reason)+"\n"
+   +(F2.ready&&F2.H.length?"Top flagged cause right now: "+F2.H[0].t+" — "+F2.H[0].e+"\n":"")
+   +"\n=== TODAY ("+dow+") ===\n"
+   +R0(d.kcal)+" kcal, "+R0(d.protein)+"gP, "+R0(d.fat)+"gF, "+R0(d.steps)+" steps, "
+   +(num(d.cpap)?d.cpap+"h CPAP":"CPAP not logged")+(d.trained?", lifted":"")+".\n"
+   +"Programmed: "+(day.t==='lift'?plan.sessions[day.s].n:day.t==='rest'?'rest':day.t==='cond'?'conditioning':'walk')
+   +" · "+(day.walk||'')+"\n"
+   +(gaps.length?"Not yet logged today: "+gaps.join(', ')+"\n":"Today is fully logged.\n")
+   +"\n=== LAST 28 DAYS ===\n"+(recent.length?recent.join('\n'):'Nothing logged yet.')
+   +(older.length?"\n\n=== EARLIER (weekly averages) ===\n"+older.join('\n'):'')
+   +(lifts.length?"\n\n=== TRAINING LOG ===\n"+lifts.join('\n'):'\n\n=== TRAINING LOG ===\nNo sessions logged yet.')
+   +(ph.length?"\n\n=== MEASUREMENTS ===\n"+ph.join('\n'):'')
+   +(rev.length?"\n\n=== RECENT WEEKLY REVIEWS ===\n"+rev.join('\n'):'')
+   +"\n\n=== PROGRESS ===\n"+got.length+" of 27 achievements earned"
+   +(got.length?": "+got.slice(-5).map(a=>a.n).join(', '):'')
+   +"\n\nNever lower their calorie target on your own — flag it for discussion instead.";
+}
+
+/* ── AI workout generator ──────────────────────────── */
+var wkFeel='normal';
+const FEEL_TXT={normal:'',tired:'They are low on energy today — reduce volume, keep the movement, do not skip it.',
+  knee:'Their right knee is cranky today — avoid loaded knee flexion, deep ranges, and step-ups.',
+  nofloor:'They cannot get down on the floor today — nothing supine, prone, or kneeling. Standing, seated, or braced against a wall/counter only.'};
+async function genWorkout(){
+  const el=$('wkOut');
+  const {plan,day,dow}=todayPlan();
+  const focus=day.t==='lift'?plan.sessions[day.s].n+' ('+plan.sessions[day.s].f+')'
+    :day.t==='cond'?'conditioning':day.t==='rest'?'rest day — light optional work only':'walking day';
+  el.innerHTML='<div class="note" style="padding:12px 0"><span class="spin"></span> Writing it…</div>';
+  try{
+    const t=await aiCall(
+      'You are a strength coach writing a single training session. Output plain text, no markdown fences. '+
+      'Structure: WARMUP, then the main exercises numbered with sets x reps and one short cue each, then FINISHER if it fits the time. '+
+      'Respect every training rule absolutely — they are medical constraints, not preferences. '+
+      'Reps 8-15, RPE 7-8, never to failure. Name a regression for anything that might be too hard.',
+      [{role:'user',content:ctx()+
+        '\n\n=== SESSION REQUEST ==='+
+        '\nToday is '+dow+'. Programmed focus: '+focus+
+        '\nEquipment available: '+$('wkGear').value+
+        '\nTime available: '+num($('wkMins').value,40)+' minutes'+
+        (FEEL_TXT[wkFeel]?'\nToday: '+FEEL_TXT[wkFeel]:'')+
+        '\n\nWrite today\'s session.'}],1400);
+    el.innerHTML='<div class="verdict" style="white-space:pre-wrap">'+esc(t)+'</div>'+
+      '<div class="btnrow" style="margin-top:10px"><button class="q" id="wkAgain">Different session</button>'+
+      '<button class="q hot" id="wkDone">Mark as done</button></div>';
+    $('wkAgain').onclick=genWorkout;
+    $('wkDone').onclick=()=>{D().trained=true;save();renderHome();renderMove();toast('Session logged')};
+  }catch(e){el.innerHTML='<div class="verdict bad"><b>'+esc(e.message)+'</b></div>'}
+}
+
+/* ── other movement (non-walking activity) ─────────── */
+function actList(){const d=D();return d.acts||[]}
+function renderActs(){
+  const el=$('actList'); if(!el)return;
+  const a=actList();
+  if(!a.length){el.innerHTML='<div class="note" style="padding:8px 0">Nothing logged today.</div>';return}
+  const tot=a.reduce((s,x)=>s+num(x.kcal),0);
+  el.innerHTML='<div class="eyebrow" style="margin:6px 0 8px">Today · '+R0(tot)+' kcal burned</div>'+
+    a.map(x=>'<div class="lrow"><div class="b"><div class="t1">'+esc(x.name)+'</div>'+
+     '<div class="t2">'+(x.min?x.min+' min · ':'')+R0(x.kcal)+' kcal'+(x.hr?' · HR '+x.hr:'')+(x.est?' · estimated':'')+'</div></div>'+
+     '<button class="q" data-actrm="'+x.id+'" style="color:var(--rose);border-color:rgba(255,77,109,.3)">Remove</button></div>').join('');
+}
+function addAct(name,min,kcal,hr,est){
+  const d=D();
+  d.acts=d.acts||[];
+  d.acts.push({id:uid(),name:name,min:num(min)||null,kcal:Math.max(0,R0(kcal)),hr:num(hr)||null,est:!!est});
+  d.burn=Math.max(0,R0(d.acts.reduce((s,x)=>s+num(x.kcal),0)));
+  if(num(min)>0)d.walk=Math.max(num(d.walk),0);
+  saveNow();renderActs();renderHome();
+  toast('Logged '+name+' · '+R0(kcal)+' kcal');
+}
+function removeAct(id){
+  const d=D();
+  d.acts=(d.acts||[]).filter(x=>x.id!==id);
+  d.burn=Math.max(0,R0(d.acts.reduce((s,x)=>s+num(x.kcal),0)));
+  saveNow();renderActs();renderHome();toast('Removed');
+}
+async function estimateAct(){
+  const el=$('actOut');
+  const name=$('act-name').value.trim(),min=num($('act-min').value);
+  if(!name)return toast('Name the activity first');
+  if(!aiOn())return toast('Estimating needs an Anthropic key (Me tab)');
+  el.innerHTML='<div class="note"><span class="spin"></span> Estimating…</div>';
+  try{
+    const j=await aiJSON('You estimate energy expenditure. Given a person\'s bodyweight, an activity and a duration, '+
+      'return {"kcal":number,"note":"one short sentence on what drives the estimate"}. '+
+      'Be conservative — this feeds a calorie deficit and overestimating burn is the most common way people stall.',
+      [{role:'user',content:'Bodyweight '+last().toFixed(0)+' lb. Activity: '+name+
+        (min?'. Duration: '+min+' minutes':'. Duration not given, assume 30 minutes')+
+        ($('act-hr').value?'. Average heart rate '+$('act-hr').value:'')}],400);
+    $('act-kcal').value=R0(j.kcal);
+    el.innerHTML='<div class="verdict"><b>~'+R0(j.kcal)+' kcal.</b> '+esc(j.note||'')+
+      '<br><br>Estimates run high in most apps. Treat this as a ceiling, not a credit.</div>';
+  }catch(e){el.innerHTML='<div class="verdict bad">'+esc(e.message)+'</div>'}
 }
 
 /* ═══ APP WIRING ═══ */
@@ -3183,6 +3408,7 @@ function renderDayEditor(){
       DAY_TOGS.map(([f,l])=>'<button class="q'+(d[f]?' on':'')+'" data-dtog="'+f+'">'+l+'</button>').join('')+
     '</div></div>';
   $('day-notes').value=d.notes||'';
+  renderDayFavs();
   const es=d.entries||[];
   $('dayEntries').innerHTML=es.length
     ? es.slice().reverse().map(e=>'<div class="lrow"><div class="b"><div class="t1">'+esc(e.name)+'</div>'+
@@ -3226,6 +3452,85 @@ function dayRemoveEntry(id){
   saveNow();renderDayEditor();renderHome();renderHistory();toast('Removed '+e.name);
 }
 
+/* ── food entry inside the day editor ──────────────── */
+var daySrc='weighed';
+/* addMacros() always writes to `cur`. For a past day we temporarily move `cur`,
+   let the existing pipeline do its work, then move it back — so there is exactly
+   one code path for logging food anywhere in the app. */
+function withDay(k,fn){
+  const prev=cur;
+  cur=k;
+  try{return fn()}finally{cur=prev}
+}
+function dayShowParse(r){
+  const el=$('dayFoodOut');
+  showParse(el,r,daySrc);
+  const btn=el.querySelector('[data-act="add"]');
+  if(btn){
+    btn.textContent='Add to '+new Date(dayEdit+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    btn.onclick=()=>{
+      const t=sumItems(r.items);
+      const nm=r.items.map(i=>i.name).join(', ').slice(0,70);
+      withDay(dayEdit,()=>addMacros(t.kcal,t.protein,t.fat,t.carbs,daySrc,num(r.veg_grams)>=250,nm));
+      $('dayFoodIn').value='';el.innerHTML='';
+      renderDayEditor();renderHistory();
+    };
+  }
+}
+async function dayRunFood(text){
+  const txt=(text||'').trim();
+  if(!txt)return toast('Describe the meal first');
+  const el=$('dayFoodOut');
+  const L=localParse(txt);
+  if(L&&(!L.unmatched||!L.unmatched.length))return dayShowParse(L);
+  if(!aiOn()){
+    if(L)return dayShowParse(L);
+    el.innerHTML='<div class="verdict"><b>Nothing matched the built-in list.</b><br>Add an Anthropic key in the Me tab and AI will read anything, or use Search.</div>';
+    return;
+  }
+  el.innerHTML='<div class="note" style="padding:12px 0"><span class="spin"></span> Reading it with AI…</div>';
+  try{dayShowParse(await aiParseFood(txt))}
+  catch(e){
+    if(L)dayShowParse(L);
+    else el.innerHTML='<div class="verdict bad"><b>AI could not read that:</b> '+esc(e.message)+'</div>';
+  }
+}
+async function dayRunSearch(q){
+  if(!q.trim())return toast('Type something to search for');
+  const el=$('dayFoodOut');
+  el.innerHTML='<div class="note" style="padding:12px 0"><span class="spin"></span> Searching…</div>';
+  const draw=res=>{
+    const all=res.builtin.concat(res.live);
+    dayRows={};all.forEach((x,i)=>{x._dix=i;dayRows[i]=x});
+    el.innerHTML=all.length?all.map(x=>
+      '<div class="lrow"><div class="b"><div class="t1">'+esc(x.name)+'</div>'+
+      '<div class="t2">'+x.kcal+' kcal · '+x.protein+'P '+x.fat+'F '+x.carbs+'C per '+
+      (x.unit==='serving'?'serving':'100g')+' · <span style="color:var(--sky)">'+esc(x.source)+'</span></div></div>'+
+      '<input type="number" data-dsq="'+i2(x)+'" value="'+(x.unit==='serving'?1:100)+'">'+
+      '<button class="q hot" data-dsadd="'+i2(x)+'">Add</button></div>').join('')
+      :'<div class="note" style="padding:12px 0">Nothing found.</div>';
+  };
+  function i2(x){return x._dix}
+  draw({builtin:builtinMatches(q),live:[],errors:[]});
+  try{draw(await searchAll(q))}catch(e){el.innerHTML='<div class="verdict bad">'+esc(e.message)+'</div>'}
+}
+var dayRows={};
+function renderDayFavs(){
+  const el=$('dayFavs'); if(!el)return;
+  const m=(S.meals||[]).slice(0,8);
+  const y=S.days[shift(dayEdit,-1)];
+  const chips=[];
+  if(y&&y.entries&&y.entries.length)
+    chips.push('<button class="q sky" data-dcopy="1">Copy previous day\'s food ('+y.entries.length+')</button>');
+  /* recent single items are useful on a back-fill even with no saved meals */
+  (S.recent||[]).slice(0,6).forEach((x,i)=>
+    chips.push('<button class="q" data-drec="'+i+'">'+esc(x.name.split(' \u2014 ')[0].slice(0,24))+'</button>'));
+  m.forEach((x,i)=>chips.push('<button class="q" data-dfav="'+i+'">'+esc(x.name)+'</button>'));
+  el.innerHTML=chips.length
+    ? '<div class="eyebrow" style="width:100%;margin-bottom:4px">One tap</div>'+chips.join('')
+    : '<div class="note" style="font-size:12px">Saved meals and recently logged foods will appear here as one-tap buttons once you have some.</div>';
+}
+
 /* ═══ DAY HISTORY WIRING ═══ */
 $('dayBack').onclick=()=>{document.querySelector('.nb[data-v="chart"]').click();renderHistory()};
 $('dayPrev').onclick=()=>{dayEdit=shift(dayEdit,-1);renderDayEditor()};
@@ -3261,5 +3566,74 @@ document.addEventListener('click',e=>{
 });
 onTab(v=>{if(v==='chart')renderHistory()});
 renderHistory();
+
+/* ── day-editor food entry ─────────────────────────── */
+$('dayFoodGo').onclick=()=>dayRunFood($('dayFoodIn').value);
+$('dayFoodSearch').onclick=()=>{
+  const q=$('dayFoodQ');
+  if(q.style.display==='none'){q.style.display='';q.focus()}
+  else if(q.value.trim())dayRunSearch(q.value);
+  else q.style.display='none';
+};
+$('dayFoodQ').addEventListener('keydown',e=>{if(e.key==='Enter')dayRunSearch($('dayFoodQ').value)});
+document.addEventListener('click',e=>{
+  const sp=e.target.closest('[data-dsrc2]');
+  if(sp){document.querySelectorAll('[data-dsrc2]').forEach(x=>x.classList.remove('on'));
+    sp.classList.add('on');daySrc=sp.dataset.dsrc2}
+  const sa=e.target.closest('[data-dsadd]');
+  if(sa){
+    const x=dayRows[num(sa.dataset.dsadd)]; if(!x)return;
+    const qi=document.querySelector('[data-dsq="'+num(sa.dataset.dsadd)+'"]');
+    const mu=scaleFor(x,qi&&qi.value,'g');
+    if(mu===null)return toast('Enter an amount above zero');
+    withDay(dayEdit,()=>addMacros(x.kcal*mu,x.protein*mu,x.fat*mu,x.carbs*mu,daySrc,false,x.name+' · '+amountLabel(x,mu),x));
+    $('dayFoodOut').innerHTML='';renderDayEditor();renderHistory();
+  }
+  const fv=e.target.closest('[data-dfav]');
+  if(fv){
+    const m=(S.meals||[])[num(fv.dataset.dfav)]; if(!m)return;
+    withDay(dayEdit,()=>addMacros(m.total.kcal,m.total.protein,m.total.fat,m.total.carbs,daySrc,false,m.name));
+    renderDayEditor();renderHistory();
+  }
+  const dr=e.target.closest('[data-drec]');
+  if(dr){
+    const x=(S.recent||[])[num(dr.dataset.drec)]; if(!x)return;
+    const mu=x.unit==='serving'?1:1;
+    withDay(dayEdit,()=>addMacros(x.kcal*mu,x.protein*mu,x.fat*mu,x.carbs*mu,daySrc,false,x.name,x));
+    renderDayEditor();renderHistory();
+  }
+  const cp=e.target.closest('[data-dcopy]');
+  if(cp){
+    const y=S.days[shift(dayEdit,-1)];
+    if(!y||!y.entries||!y.entries.length)return toast('Nothing itemised the day before');
+    y.entries.forEach(en=>withDay(dayEdit,()=>addMacros(en.kcal,en.protein,en.fat,en.carbs,en.src||daySrc,false,en.name)));
+    renderDayEditor();renderHistory();toast('Copied '+y.entries.length+' items');
+  }
+});
+
+/* ── move tab: AI session + other movement ─────────── */
+$('wkGo').onclick=()=>{
+  if(!aiOn())return toast('Add an Anthropic key in the Me tab first');
+  genWorkout();
+};
+document.addEventListener('click',e=>{
+  const f=e.target.closest('[data-feel]');
+  if(f){document.querySelectorAll('[data-feel]').forEach(x=>x.classList.remove('hot'));
+    f.classList.add('hot');wkFeel=f.dataset.feel}
+  const rm=e.target.closest('[data-actrm]');
+  if(rm)removeAct(rm.dataset.actrm);
+});
+$('actEst').onclick=estimateAct;
+$('actAdd').onclick=()=>{
+  const n=$('act-name').value.trim();
+  if(!n)return toast('Name the activity');
+  const k=num($('act-kcal').value);
+  if(!(k>0))return toast('Enter calories, or tap Estimate');
+  addAct(n,$('act-min').value,k,$('act-hr').value,false);
+  $('act-name').value=$('act-min').value=$('act-kcal').value=$('act-hr').value='';
+  $('actOut').innerHTML='';
+};
+onTab(v=>{if(v==='move')renderActs()});
+renderActs();
 
 </script></body></html>
